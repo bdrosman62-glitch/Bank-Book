@@ -1,0 +1,592 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Ebooks Coloring Book — متجر تجريبي</title>
+
+<!-- jsPDF CDN (إنترنت مطلوب لتحويل فاتورة إلى PDF) -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+
+<style>
+  :root{
+    --blue:#2388ff; --dark:#0d1117; --accent:#ffd814;
+  }
+  body{margin:0;font-family:Arial,Helvetica,sans-serif;background:#fff;color:#111;transition:0.2s}
+  body.dark{background:#0f1720;color:#e9eef8}
+  header{background:var(--dark);color:#fff;padding:12px 18px;display:flex;justify-content:space-between;align-items:center;border-bottom:3px solid var(--blue)}
+  .brand{font-weight:800;color:var(--blue);font-size:20px}
+  .controls{display:flex;gap:12px;align-items:center}
+  .btn{padding:8px 12px;border-radius:8px;border:none;cursor:pointer;font-weight:700}
+  .btn.primary{background:var(--blue);color:#fff}
+  .btn.secondary{background:var(--accent);color:#111}
+  .small{padding:6px 10px;font-size:14px}
+  .container{max-width:1100px;margin:22px auto;padding:14px}
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:18px}
+  .card{background:#fff;border:1px solid #e6e9ee;padding:14px;border-radius:12px;cursor:pointer;transition:0.12s}
+  body.dark .card{background:#0f1724;border-color:#1b2430}
+  .card:hover{transform:translateY(-6px);box-shadow:0 14px 30px rgba(20,30,40,0.08)}
+  .title{font-size:18px;font-weight:800;margin-bottom:8px}
+  .price{color:var(--blue);font-weight:800;font-size:18px;margin-bottom:8px}
+  .stars{color:#ffcc00;margin-bottom:8px}
+  /* صفحات مخفية */
+  #productPage,#cartPage,#checkoutPage,#successPage,#favPage,#ordersPage{display:none;padding:14px}
+  .input,select,textarea{width:100%;padding:10px;border-radius:8px;border:1px solid #ddd;margin-top:8px;font-size:15px}
+  .row{display:flex;gap:12px;align-items:center}
+  .toast{position:fixed;top:18px;right:-360px;background:var(--dark);color:#fff;padding:12px 16px;border-radius:10px;transition:0.35s;z-index:9999}
+  .toast.show{right:18px}
+  .badge{background:var(--blue);color:#fff;padding:6px 10px;border-radius:999px;font-weight:800}
+  .muted{color:#666;font-size:14px}
+  /* invoice preview */
+  .invoice{max-width:700px;margin:auto;border:1px solid #eee;padding:16px;border-radius:10px}
+  /* mobile */
+  @media (max-width:720px){ .row{flex-direction:column} .grid{grid-template-columns:1fr} }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="brand" onclick="renderMain()" style="cursor:pointer">Book Bank</div>
+
+    <button class="btn small" onclick="openOrders()">تتبع الطلب</button>
+    <button class="btn small" onclick="openFav()">المفضلة</button>
+    <div style="position:relative;cursor:pointer" onclick="openCart()">
+      <span style="font-size:20px">🛒</span>
+      <span id="cartCount" class="badge" style="position:relative;left:-6px;top:-6px">0</span>
+    </div>
+    <button class="btn small" id="loginBtn" onclick="showAuth()">تسجيل / دخول</button>
+    <button class="btn small" onclick="toggleDark()">🌙</button>
+  </div>
+</header>
+
+<div class="container" id="mainPage">
+  <h2 style="margin:6px 0 14px">المنتجات</h2>
+  <div class="grid" id="productGrid"></div>
+</div>
+
+<!-- Product page -->
+<div id="productPage" class="container"></div>
+
+<!-- Cart page -->
+<div id="cartPage" class="container"></div>
+
+<!-- Checkout page -->
+<div id="checkoutPage" class="container"></div>
+
+<!-- Success / choose printed or PDF -->
+<div id="successPage" class="container"></div>
+
+<!-- Favorites page -->
+<div id="favPage" class="container"></div>
+
+<!-- Orders tracking page -->
+<div id="ordersPage" class="container"></div>
+
+<div id="toast" class="toast">✔ تمت الإضافة للعربة</div>
+
+<!-- Auth modal (simple overlay) -->
+<div id="authModal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.6);align-items:center;justify-content:center;z-index:99999">
+  <div style="background:#fff;padding:18px;border-radius:12px;width:360px;max-width:90%">
+    <h3 id="authTitle">تسجيل / دخول</h3>
+    <div id="authForms">
+      <div id="loginForm">
+        <input id="loginEmail" class="input" placeholder="البريد الإلكتروني">
+        <input id="loginPass" class="input" placeholder="كلمة المرور" type="password">
+        <div class="row" style="margin-top:10px">
+          <button class="btn primary" onclick="doLogin()">دخول</button>
+          <button class="btn" onclick="showSignup()">إنشاء حساب</button>
+        </div>
+      </div>
+      <div id="signupForm" style="display:none">
+        <input id="signupEmail" class="input" placeholder="بريد إلكتروني">
+        <input id="signupPass" class="input" placeholder="كلمة مرور" type="password">
+        <input id="signupName" class="input" placeholder="الاسم الكامل">
+        <div class="row" style="margin-top:10px">
+          <button class="btn primary" onclick="doSignup()">إنشاء</button>
+          <button class="btn" onclick="showLogin()">دخول</button>
+        </div>
+      </div>
+    </div>
+    <div style="text-align:left;margin-top:12px"><button class="btn" onclick="closeAuth()">إغلاق</button></div>
+  </div>
+</div>
+
+<script>
+/* -------------------------------
+   Fake backend + localStorage
+   ------------------------------- */
+const Backend = {
+  usersKey: 'store_users_v1',
+  ordersKey: 'store_orders_v1',
+  productsKey: 'store_products_v1',
+
+  // read/write helpers
+  read(key){ return JSON.parse(localStorage.getItem(key)||'[]'); },
+  write(key, val){ localStorage.setItem(key, JSON.stringify(val)); },
+
+  // users
+  getUsers(){ return this.read(this.usersKey); },
+  saveUser(u){ const users=this.getUsers(); users.push(u); this.write(this.usersKey,users); },
+
+  // orders
+  getOrders(){ return this.read(this.ordersKey); },
+  saveOrder(o){ const orders=this.getOrders(); orders.push(o); this.write(this.ordersKey,orders); return o;},
+
+  // products (seed)
+  getProducts(){
+    const existing = this.read(this.productsKey);
+    if(existing.length) return existing;
+    const seed = [{
+      id:'p1',
+      name:'كتاب تلوين الحيوانات — مناسب لكل الأعمار',
+      desc:'كتاب تلوين شامل مناسب لكل الأعمار، يحتوي على رسومات حيوانات مميزة لتنمية الإبداع والتركيز.',
+      price:100,
+      pdf:'https://drive.google.com/uc?export=download&id=1MBuKrlfvxnq5PVxusQHP4mjawuJ7SwON'
+    }];
+    this.write(this.productsKey,seed);
+    return seed;
+  }
+};
+
+/* -------------------------------
+   App state
+   ------------------------------- */
+let PRODUCTS = Backend.getProducts();
+let CART = JSON.parse(localStorage.getItem('store_cart')||'[]'); // items: {productId, qty}
+let FAVS = JSON.parse(localStorage.getItem('store_favs')||'[]');   // productIds
+let CURRENT_USER = JSON.parse(localStorage.getItem('store_user')||'null'); // {email,name}
+updateCartCount();
+
+/* -------------------------------
+   Helpers
+   ------------------------------- */
+function saveCart(){ localStorage.setItem('store_cart', JSON.stringify(CART)); updateCartCount(); }
+function saveFavs(){ localStorage.setItem('store_favs', JSON.stringify(FAVS)); }
+function setUser(u){ localStorage.setItem('store_user', JSON.stringify(u)); CURRENT_USER=u; updateAuthUI(); }
+function clearUser(){ localStorage.removeItem('store_user'); CURRENT_USER=null; updateAuthUI(); }
+
+function updateCartCount(){ document.getElementById('cartCount').innerText = CART.reduce((s,i)=>s+i.qty,0) || 0; }
+
+/* Toast helper */
+function toast(msg='✔ تمت الإضافة للعربة'){ const t=document.getElementById('toast'); t.innerText=msg; t.classList.add('show'); setTimeout(()=>t.classList.remove('show'),2800); }
+
+/* -------------------------------
+   Render product list (main)
+   ------------------------------- */
+function renderMain(){
+  document.getElementById('mainPage').style.display='block';
+  hideAllOthers();
+  const grid = document.getElementById('productGrid');
+  grid.innerHTML = PRODUCTS.map(p=>`
+    <div class="card" data-id="${p.id}">
+      <div class="title">${p.name}</div>
+      <div class="price">${p.price} جنيه</div>
+      <div class="muted">${p.desc}</div>
+      <div style="margin-top:10px;display:flex;gap:8px">
+        <button class="btn primary small" onclick="openProduct('${p.id}', event)">عرض</button>
+        <button class="btn secondary small" onclick="addToCart('${p.id}',1,event)">أضف للعربة</button>
+        <button class="btn" onclick="toggleFav('${p.id}',event)">${FAVS.includes(p.id)?'♥ محبب':'♡ إضافة للمفضلة'}</button>
+      </div>
+    </div>
+  `).join('');
+}
+
+/* -------------------------------
+   Product page
+   ------------------------------- */
+function openProduct(id, ev){
+  if(ev) ev.stopPropagation();
+  hideAll();
+  const p = PRODUCTS.find(x=>x.id===id);
+  const pg = document.getElementById('productPage');
+  pg.style.display='block';
+  pg.innerHTML = `
+    <div style="display:flex;flex-wrap:wrap;gap:18px">
+      <div style="flex:1;min-width:280px">
+        <div class="card"><div style="font-size:120px;text-align:center">📘</div></div>
+      </div>
+      <div style="flex:2;min-width:300px">
+        <h2>${p.name}</h2>
+        <div class="price">${p.price} جنيه</div>
+        <div class="muted">${p.desc}</div>
+        <div style="margin-top:12px">
+          <label>الكمية</label>
+          <input id="qtyInput" type="number" value="1" min="1" class="input" style="width:120px">
+        </div>
+        <div style="margin-top:12px;display:flex;gap:10px">
+          <button class="btn primary" onclick="addToCart('${p.id}', parseInt(document.getElementById('qtyInput').value||1))">أضف إلى العربة</button>
+          <button class="btn secondary" onclick="openCheckoutFromProduct('${p.id}')">اشترِ الآن</button>
+          <button class="btn" onclick="toggleFav('${p.id}')">${FAVS.includes(p.id)?'♥ محبب':'♡ إضافة للمفضلة'}</button>
+        </div>
+        <hr>
+        <h3>التقييمات</h3>
+        <div id="reviewsList">${renderReviewsInline(p.id)}</div>
+        <textarea id="reviewText" placeholder="شارك تجربتك..." class="input"></textarea>
+        <button class="btn primary" onclick="submitReview('${p.id}')">إرسال التقييم</button>
+      </div>
+    </div>
+  `;
+}
+
+/* -------------------------------
+   Favorites
+   ------------------------------- */
+function toggleFav(id, ev){
+  if(ev) ev.stopPropagation();
+  if(FAVS.includes(id)){ FAVS = FAVS.filter(x=>x!==id); toast('أُزيل من المفضلة'); }
+  else { FAVS.push(id); toast('أضيف للمفضلة'); }
+  saveFavs();
+  renderMain();
+}
+function openFav(){
+  hideAll();
+  const f = document.getElementById('favPage'); f.style.display='block';
+  if(!FAVS.length){ f.innerHTML = '<h2>المفضلة</h2><p>لا توجد منتجات محفوظة</p>'; return; }
+  f.innerHTML = `<h2>المفضلة</h2>` + FAVS.map(id=>{
+    const p = PRODUCTS.find(x=>x.id===id);
+    return `<div class="card"><div class="title">${p.name}</div><div class="price">${p.price} جنيه</div>
+      <div style="margin-top:8px"><button class="btn primary" onclick="openProduct('${p.id}')">عرض</button>
+      <button class="btn secondary" onclick="addToCart('${p.id}',1)">أضف للعربة</button></div></div>`;
+  }).join('');
+}
+
+/* -------------------------------
+   Reviews (simple)
+   ------------------------------- */
+function submitReview(pid){
+  const txt = document.getElementById('reviewText')?.value;
+  if(!txt || !txt.trim()) return alert('أدخل تعليقك أولاً');
+  reviews.push({productId:pid, text:txt, when: new Date().toISOString()});
+  Backend.write(Backend.productsKey, PRODUCTS); // no change
+  saveStorageReviews();
+  document.getElementById('reviewText').value='';
+  toast('تم نشر تقييمك');
+  if(document.getElementById('reviewsList')) document.getElementById('reviewsList').innerHTML = renderReviewsInline(pid);
+}
+function saveStorageReviews(){ localStorage.setItem('store_reviews_v1', JSON.stringify(reviews)); }
+function loadStorageReviews(){ reviews = JSON.parse(localStorage.getItem('store_reviews_v1')||'[]'); }
+function renderReviewsInline(pid){ loadStorageReviews(); return reviews.filter(r=>r.productId===pid).map(r=>`<div style="border-bottom:1px solid #eee;padding:8px">${r.text}<div class="muted" style="font-size:12px">${new Date(r.when).toLocaleString()}</div></div>`).join('') || '<p class="muted">لا توجد تقييمات بعد.</p>'; }
+
+/* -------------------------------
+   Cart functions
+   ------------------------------- */
+function addToCart(productId, qty=1, ev){
+  if(ev) ev.stopPropagation();
+  const existing = CART.find(i=>i.productId===productId);
+  if(existing){ existing.qty += qty; }
+  else{ CART.push({productId, qty}); }
+  saveCart();
+  toast('تمت الإضافة للعربة');
+  renderMain();
+}
+function openCart(){
+  hideAll();
+  const c = document.getElementById('cartPage'); c.style.display='block';
+  if(!CART.length){ c.innerHTML = '<h2>عربة التسوق</h2><p>العربة فارغة</p>'; return; }
+  const lines = CART.map(i=>{
+    const p = PRODUCTS.find(x=>x.id===i.productId);
+    return `<div style="border:1px solid #eee;padding:12px;border-radius:8px;margin-bottom:8px">
+      <div style="display:flex;justify-content:space-between"><div><b>${p.name}</b><div class="muted">${p.desc}</div></div><div><b>${p.price} ج</b></div></div>
+      <div style="margin-top:8px">الكمية: <input type="number" min="1" value="${i.qty}" onchange="changeQty('${i.productId}',this.value)" style="width:90px;padding:6px;border-radius:8px;border:1px solid #ddd"></div>
+    </div>`; }).join('');
+  const subtotal = CART.reduce((s,i)=>{const p=PRODUCTS.find(x=>x.id===i.productId);return s + p.price * i.qty;},0);
+  c.innerHTML = `<h2>عربة التسوق</h2>${lines}<h3>المجموع الفرعي: ${subtotal} جنيه</h3>
+    <div style="display:flex;gap:8px">
+      <button class="btn primary" onclick="openCheckout()">إتمام الشراء</button>
+      <button class="btn" onclick="clearCart()">تفريغ العربة</button>
+    </div>`;
+}
+function changeQty(pid, val){ const it = CART.find(x=>x.productId===pid); if(it){ it.qty = parseInt(val)||1; saveCart(); openCart(); } }
+function clearCart(){ CART = []; saveCart(); openCart(); }
+
+/* -------------------------------
+   Checkout: user must be logged in and fill address
+   ------------------------------- */
+function openCheckoutFromProduct(productId){
+  // add that product and go to checkout
+  CART = [{productId, qty:1}];
+  saveCart();
+  openCheckout();
+}
+function openCheckout(){
+  hideAll();
+  if(!CURRENT_USER) return showAuth('login'); // force login first
+  const ch = document.getElementById('checkoutPage'); ch.style.display='block';
+  const subtotal = CART.reduce((s,i)=>{ const p = PRODUCTS.find(x=>x.id===i.productId); return s + p.price * i.qty; },0);
+  ch.innerHTML = `
+    <h2>معلومات التوصيل والدفع</h2>
+    <label>الاسم</label><input id="cust_name" class="input" value="${CURRENT_USER.name||''}">
+    <label>الهاتف</label><input id="cust_phone" class="input" placeholder="مثال: 01012345678">
+    <label>العنوان (شارع، منزل، رمز بريدي)</label><input id="cust_address" class="input" placeholder="العنوان الكامل">
+    <label>المحافظة (يؤثر على الشحن)</label>
+    <select id="cust_gov" class="input">
+      <option value="Cairo" data-shipping="30">القاهرة — شحن 30 جنيه</option>
+      <option value="Giza" data-shipping="35">الجيزة — شحن 35 جنيه</option>
+      <option value="Alex" data-shipping="40">الإسكندرية — شحن 40 جنيه</option>
+    </select>
+
+    <h3>طريقة الدفع</h3>
+    <label><input type="radio" name="pay" value="cod"> الدفع عند الاستلام (COD)</label><br>
+    <label><input type="radio" name="pay" value="online"> الدفع الإلكتروني عبر PayPal</label>
+
+    <h3>ملخص الطلب</h3>
+    <div id="checkoutSummary"></div>
+
+    <div style="margin-top:12px;display:flex;gap:8px">
+      <button class="btn primary" onclick="proceedPayment()">متابعة</button>
+      <button class="btn" onclick="openCart()">العودة للعربة</button>
+    </div>
+  `;
+  renderCheckoutSummary();
+}
+
+/* validate checkout form and proceed */
+function proceedPayment(){
+  const name = document.getElementById('cust_name').value.trim();
+  const phone = document.getElementById('cust_phone').value.trim();
+  const address = document.getElementById('cust_address').value.trim();
+  const govSel = document.getElementById('cust_gov');
+  const gov = govSel.value; const ship = parseInt(govSel.options[govSel.selectedIndex].dataset.shipping || 0);
+  const pay = document.querySelector('input[name=pay]:checked');
+  if(!name || !phone || !address){ return alert('ادخل بياناتك أولا (الاسم، الهاتف، العنوان)'); }
+  if(!pay){ return alert('اختر طريقة الدفع'); }
+
+  // create order object
+  const orderId = 'ORD-' + Date.now();
+  const items = CART.map(i=>{ const p = PRODUCTS.find(x=>x.id===i.productId); return {productId:p.id,name:p.name,price:p.price,qty:i.qty}; });
+  const subtotal = items.reduce((s,it)=>s + it.price*it.qty,0);
+  const shipping = ship;
+  const total = subtotal + shipping;
+
+  const order = {
+    id: orderId,
+    user: CURRENT_USER.email,
+    name, phone, address, gov,
+    items, subtotal, shipping, total,
+    paymentMethod: pay.value,
+    status: pay.value==='online' ? 'مدفوع إلكترونياً' : 'قيد التجهيز',
+    createdAt: new Date().toISOString()
+  };
+
+  // Save to backend (fake)
+  Backend.saveOrder(order);
+
+  // If COD -> mark as created and clear cart, show success with printed-only flow
+  CART = []; saveCart();
+
+  // If online -> simulate PayPal flow (here we just consider it success for demo)
+  if(pay.value === 'online'){
+    showSuccessAfterPayment(order);
+  } else {
+    // COD: show success page and order tracking
+    showSuccessCOD(order);
+  }
+}
+
+/* -------------------------------
+   Success / download / print options
+   ------------------------------- */
+function showSuccessCOD(order){
+  hideAll();
+  const s = document.getElementById('successPage'); s.style.display='block';
+  s.innerHTML = `<h2>✔ تم تقديم الطلب</h2>
+    <p>رقم الطلب: <b>${order.id}</b></p>
+    <p>وضع الطلب: ${order.status}</p>
+    <p>سيتم التواصل معك لتأكيد التوصيل. يمكنك تتبع الطلب من صفحة التتبع.</p>
+    <div style="margin-top:12px">
+      <button class="btn primary" onclick="openOrderInvoice('${order.id}')">تحميل الفاتورة (PDF)</button>
+      <button class="btn" onclick="openOrders()">الذهاب لصفحة التتبع</button>
+    </div>`;
+}
+
+/* For online paid orders: ask printed or PDF (PDF only allowed if paid) */
+function showSuccessAfterPayment(order){
+  hideAll();
+  const s = document.getElementById('successPage'); s.style.display='block';
+  s.innerHTML = `<h2>✔ الدفع تم بنجاح</h2>
+    <p>رقم الطلب: <b>${order.id}</b></p>
+    <p>اختر: نسخة مطبوعة أو تحميل PDF</p>
+    <div style="margin-top:12px;display:flex;gap:8px">
+      <button class="btn primary" onclick="requestPrinted('${order.id}')">نسخة مطبوعة (التوصيل مدفوع)</button>
+      <button class="btn secondary" onclick="openOrderInvoice('${order.id}')">تنزيل الفاتورة & تحميل PDF</button>
+    </div>`;
+}
+
+/* open invoice generator (download) */
+async function openOrderInvoice(orderId){
+  const orders = Backend.getOrders();
+  const ord = orders.find(o=>o.id===orderId);
+  if(!ord) return alert('طلب غير موجود');
+  // create invoice content and PDF using jsPDF if available
+  // try to use window.jspdf
+  try {
+    const { jsPDF } = window.jspdf;
+    const doc = new jsPDF({unit:'pt',format:'a4'});
+    const margin = 40;
+    let y = 40;
+    doc.setFontSize(18); doc.text('فاتورة طلب / Invoice', 300, y, {align:'center'}); y += 30;
+    doc.setFontSize(12);
+    doc.text(`رقم الطلب: ${ord.id}`, margin, y); y+=18;
+    doc.text(`المشتري: ${ord.name}`, margin, y); y+=18;
+    doc.text(`الهاتف: ${ord.phone}`, margin, y); y+=18;
+    doc.text(`العنوان: ${ord.address} - ${ord.gov}`, margin, y); y+=24;
+    doc.text('تفاصيل الطلب:', margin, y); y+=16;
+    ord.items.forEach(it=>{
+      doc.text(`${it.name} x ${it.qty} — ${it.price} جنيهاً`, margin+10, y); y+=16;
+    });
+    y+=8;
+    doc.text(`المجموع الفرعي: ${ord.subtotal} جنيه`, margin, y); y+=16;
+    doc.text(`تكلفة الشحن: ${ord.shipping} جنيه`, margin, y); y+=16;
+    doc.text(`الإجمالي: ${ord.total} جنيه`, margin, y); y+=24;
+    doc.text(`طريقة الدفع: ${ord.paymentMethod}`, margin, y); y+=16;
+    doc.text(`تاريخ: ${new Date(ord.createdAt).toLocaleString()}`, margin, y);
+    // footer
+    doc.setFontSize(10);
+    doc.text('شكراً لاستخدامك Ebooks Coloring Book', 300, 780, {align:'center'});
+    doc.save(`invoice_${ord.id}.pdf`);
+  } catch(e){
+    // fallback: generate simple HTML file and download
+    const html = `
+      <html><body><h2>فاتورة طلب — ${orderId}</h2>
+      <p>لا يدعم المتصفح إنشاء PDF تلقائياً. استخدم طباعة الصفحة لحفظ PDF.</p>
+      <pre>${JSON.stringify(ord,null,2)}</pre>
+      </body></html>`;
+    const blob = new Blob([html],{type:'text/html'});
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a'); a.href=url; a.download = `invoice_${orderId}.html`; a.click();
+    URL.revokeObjectURL(url);
+  }
+}
+
+/* request printed book (simulate) */
+function requestPrinted(orderId){
+  alert('تم طلب النسخة المطبوعة — سيتم التوصيل خلال 3-5 أيام عمل');
+  openOrders();
+}
+
+/* -------------------------------
+   Orders page (tracking)
+   ------------------------------- */
+function openOrders(){
+  hideAll();
+  const orders = Backend.getOrders().filter(o=> o.user === (CURRENT_USER?.email || '') );
+  const pg = document.getElementById('ordersPage'); pg.style.display='block';
+  if(!orders.length){
+    pg.innerHTML = `<h2>طلباتك</h2><p>لا توجد طلبات مسجلة لحسابك حالياً.</p>`; return;
+  }
+  pg.innerHTML = `<h2>طلباتك</h2>` + orders.map(o=>`
+    <div style="border:1px solid #eee;padding:12px;border-radius:8px;margin-bottom:8px">
+      <div><b>رقم الطلب:</b> ${o.id}</div>
+      <div><b>الإجمالي:</b> ${o.total} جنيه</div>
+      <div><b>الحالة:</b> <span id="status_${o.id}">${o.status}</span></div>
+      <div style="margin-top:8px">
+        <button class="btn small primary" onclick="openOrderInvoice('${o.id}')">تحميل الفاتورة</button>
+        <button class="btn small" onclick="simulateStatusChange('${o.id}')">محاكاة تحديث الحالة</button>
+      </div>
+    </div>`).join('');
+}
+
+/* simulate shipping status updates */
+function simulateStatusChange(orderId){
+  const orders = Backend.getOrders();
+  const o = orders.find(x=>x.id===orderId);
+  if(!o) return alert('طلب غير موجود');
+  const flow = ['قيد التجهيز','في الطريق','تم التسليم'];
+  let idx = flow.indexOf(o.status);
+  idx = (idx+1) % flow.length;
+  o.status = flow[idx];
+  Backend.write(Backend.ordersKey, orders);
+  document.getElementById('status_'+orderId).innerText = o.status;
+  toast('تم تحديث حالة الطلب إلى: ' + o.status);
+}
+
+/* -------------------------------
+   Auth (signup/login)
+   ------------------------------- */
+function showAuth(){
+  document.getElementById('authModal').style.display='flex';
+  showLogin();
+}
+function closeAuth(){ document.getElementById('authModal').style.display='none'; }
+function showLogin(){ document.getElementById('authTitle').innerText='دخول'; document.getElementById('loginForm').style.display='block'; document.getElementById('signupForm').style.display='none'; }
+function showSignup(){ document.getElementById('authTitle').innerText='إنشاء حساب'; document.getElementById('loginForm').style.display='none'; document.getElementById('signupForm').style.display='block'; }
+
+function doSignup(){
+  const email=document.getElementById('signupEmail').value.trim();
+  const pass=document.getElementById('signupPass').value;
+  const name=document.getElementById('signupName').value.trim();
+  if(!email||!pass||!name) return alert('املأ جميع الحقول');
+  const users = Backend.getUsers();
+  if(users.find(u=>u.email===email)) return alert('البريد مستخدم بالفعل');
+  // store user (note: in production hash passwords)
+  const user = {email,name,password:pass, createdAt: new Date().toISOString()};
+  Backend.saveUser(user);
+  setUser({email,name});
+  closeAuth();
+  toast('تم إنشاء الحساب وتسجيل الدخول');
+}
+
+function doLogin(){
+  const email=document.getElementById('loginEmail').value.trim();
+  const pass=document.getElementById('loginPass').value;
+  const users = Backend.getUsers();
+  const u = users.find(x=>x.email===email && x.password===pass);
+  if(!u) return alert('بيانات غير صحيحة');
+  setUser({email:u.email, name:u.name});
+  closeAuth();
+  toast('تم تسجيل الدخول');
+}
+
+/* -------------------------------
+   Orders auto-update simulator
+   (optionally advance status every X seconds)
+   ------------------------------- */
+function autoAdvanceOrders(){
+  // every 45s advance one random order status - purely demo
+  setInterval(()=>{
+    const orders = Backend.getOrders();
+    if(!orders.length) return;
+    const idx = Math.floor(Math.random()*orders.length);
+    const o = orders[idx];
+    const flow = ['قيد التجهيز','في الطريق','تم التسليم'];
+    let i = flow.indexOf(o.status);
+    i = (i+1) % flow.length;
+    o.status = flow[i];
+    Backend.write(Backend.ordersKey, orders);
+  }, 45000);
+}
+autoAdvanceOrders();
+
+/* -------------------------------
+   Login UI update / helpers
+   ------------------------------- */
+function updateAuthUI(){
+  const btn = document.getElementById('loginBtn');
+  if(CURRENT_USER){
+    btn.innerText = CURRENT_USER.name;
+    btn.onclick = ()=> { if(confirm('تسجيل الخروج؟')){ clearUser(); } };
+  } else {
+    btn.innerText = 'تسجيل / دخول';
+    btn.onclick = showAuth;
+  }
+}
+// init user if any stored
+(function(){ const u = JSON.parse(localStorage.getItem('store_user')||'null'); if(u) CURRENT_USER=u; updateAuthUI(); })();
+
+/* -------------------------------
+   Utilities
+   ------------------------------- */
+function hideAll(){ ['productPage','cartPage','checkoutPage','successPage','favPage','ordersPage'].forEach(id=>document.getElementById(id).style.display='none'); document.getElementById('mainPage').style.display='none'; }
+function hideAllOthers(){ ['productPage','cartPage','checkoutPage','successPage','favPage','ordersPage'].forEach(id=>document.getElementById(id).style.display='none'); }
+
+/* -------------------------------
+   Init
+   ------------------------------- */
+renderMain();
+loadStorageReviews();
+updateCartCount();
+updateAuthUI();
+
+</script>
+</body>
+</html>
